@@ -36,6 +36,9 @@ class DirSyncer:
         if not DirPath.exists():
             return Out
         for Root, Dirs, Files in os.walk(DirPath):
+            # 排除隐藏目录（以.开头）
+            Dirs[:] = [D for D in Dirs if not D.startswith('.')]
+            Files = [F for F in Files if not F.startswith('.')]
             RelPath = str(Path(Root).relative_to(DirPath))
             if RelPath == ".":
                 RelPath = ""
@@ -46,23 +49,29 @@ class DirSyncer:
         """复制新文件"""
         SrcFile = self.SrcPath / self.CurSubDir / RelPath
         DstFile = self.DstPath / self.CurSubDir / RelPath
+        FullRelPath = str(Path(self.CurSubDir) / RelPath)
+        self._Log(f"+ {FullRelPath}", "added")
         DstFile.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(SrcFile, DstFile)
-        self.Result.Added.append(str(Path(self.CurSubDir) / RelPath))
+        self.Result.Added.append(FullRelPath)
 
     def _ModifyFile(self, RelPath: str):
         """覆盖已存在文件"""
         SrcFile = self.SrcPath / self.CurSubDir / RelPath
         DstFile = self.DstPath / self.CurSubDir / RelPath
+        FullRelPath = str(Path(self.CurSubDir) / RelPath)
+        self._Log(f"~ {FullRelPath}", "modified")
         shutil.copy2(SrcFile, DstFile)
-        self.Result.Modified.append(str(Path(self.CurSubDir) / RelPath))
+        self.Result.Modified.append(FullRelPath)
 
     def _DeleteFile(self, RelPath: str):
         """删除多余文件"""
         DstFile = self.DstPath / self.CurSubDir / RelPath
+        FullRelPath = str(Path(self.CurSubDir) / RelPath)
         if DstFile.exists():
+            self._Log(f"- {FullRelPath}", "deleted")
             DstFile.unlink()
-            self.Result.Deleted.append(str(Path(self.CurSubDir) / RelPath))
+            self.Result.Deleted.append(FullRelPath)
 
     def _ReportProgress(self):
         if self.OnProgress:
@@ -114,6 +123,7 @@ class DirSyncer:
                     AllDstFiles.add((SubDir, SubPath, F))
         # 源文件都要处理，目标独有的要删除
         self.TotalNum = len(AllSrcFiles) + len(AllDstFiles - AllSrcFiles)
+        self._Log(f"扫描完成: 源={len(AllSrcFiles)}, 目标={len(AllDstFiles)}, 待处理={self.TotalNum}")
 
         # 执行同步
         for SubDir in SubDirs:
@@ -122,9 +132,11 @@ class DirSyncer:
             DstMap = self._GetFileMap(self.DstPath / SubDir)
 
             # 同步源目录文件
+            self._Log(f"扫描到 {len(SrcMap)} 个目录: {list(SrcMap.keys())}")
             for SubPath in SrcMap.keys():
                 if not SrcMap[SubPath]:
                     continue
+                self._Log(f"[{SubPath or '根目录'}] 处理 {len(SrcMap[SubPath])} 个文件...")
                 self._ProcessDiff(SrcMap, DstMap, SubPath)
 
             # 删除多余文件

@@ -9,7 +9,7 @@ class DirSyncApp:
     def __init__(self, Root: tk.Tk):
         self.Root = Root
         self.Root.title("目录对比同步工具")
-        self.Root.geometry("700x500")
+        self.Root.geometry("900x600")
         self.Root.resizable(True, True)
 
         self.SrcPath = tk.StringVar()
@@ -129,7 +129,10 @@ class DirSyncApp:
             def OnProgress(Cur, Total):
                 self.Root.after(0, lambda c=Cur, t=Total: self._UpdateProgress(c, t))
 
-            Syncer = DirSyncer(Src, Dst, OnProgress)
+            def OnLog(Msg, Tag):
+                self.Root.after(0, lambda m=Msg, t=Tag: self._Log(m, t))
+
+            Syncer = DirSyncer(Src, Dst, OnProgress, OnLog)
             Result = Syncer.Sync()
             self.Root.after(0, lambda: self._OnComplete(Result))
         except Exception as E:
