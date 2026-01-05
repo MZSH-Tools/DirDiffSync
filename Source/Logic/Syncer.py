@@ -1,5 +1,6 @@
 import os
 import shutil
+import filecmp
 from pathlib import Path
 from dataclasses import dataclass, field
 
@@ -64,8 +65,7 @@ class DirSyncer:
         DstFile = self.DstPath / self.CurSubDir / RelPath
         FullRelPath = str(Path(self.CurSubDir) / RelPath)
         try:
-            Size = SrcFile.stat().st_size / 1024 / 1024
-            self._Log(f"+ {FullRelPath} ({Size:.1f}MB)", "added")
+            self._Log(f"+ {FullRelPath}", "added")
             DstFile.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(SrcFile, DstFile)
             self.Result.Added.append(FullRelPath)
@@ -78,8 +78,7 @@ class DirSyncer:
         DstFile = self.DstPath / self.CurSubDir / RelPath
         FullRelPath = str(Path(self.CurSubDir) / RelPath)
         try:
-            Size = SrcFile.stat().st_size / 1024 / 1024
-            self._Log(f"~ {FullRelPath} ({Size:.1f}MB)", "modified")
+            self._Log(f"~ {FullRelPath}", "modified")
             shutil.copy2(SrcFile, DstFile)
             self.Result.Modified.append(FullRelPath)
         except Exception as E:
@@ -101,13 +100,22 @@ class DirSyncer:
     def _CountFiles(self, FileMap: dict) -> int:
         return sum(len(Files) for Files in FileMap.values())
 
+    def _IsSameFile(self, SrcFile: Path, DstFile: Path) -> bool:
+        """检查两个文件是否相同"""
+        if not DstFile.exists():
+            return False
+        return filecmp.cmp(SrcFile, DstFile, shallow=False)
+
     def _ProcessDiff(self, SrcMap: dict, DstMap: dict, SubPath: str):
         """对比并同步指定子路径"""
         if SubPath in DstMap:
             for FileName in SrcMap[SubPath]:
                 FullPath = str(Path(SubPath) / FileName) if SubPath else FileName
                 if FileName in DstMap[SubPath]:
-                    self._ModifyFile(FullPath)
+                    SrcFile = self.SrcPath / self.CurSubDir / FullPath
+                    DstFile = self.DstPath / self.CurSubDir / FullPath
+                    if not self._IsSameFile(SrcFile, DstFile):
+                        self._ModifyFile(FullPath)
                     DstMap[SubPath].remove(FileName)
                 else:
                     self._AddFile(FullPath)
@@ -144,7 +152,6 @@ class DirSyncer:
                     AllDstFiles.add((SubDir, SubPath, F))
         # 源文件都要处理，目标独有的要删除
         self.TotalNum = len(AllSrcFiles) + len(AllDstFiles - AllSrcFiles)
-        self._Log(f"扫描完成: 源={len(AllSrcFiles)}, 目标={len(AllDstFiles)}, 待处理={self.TotalNum}")
 
         # 执行同步
         for SubDir in SubDirs:
@@ -153,11 +160,9 @@ class DirSyncer:
             DstMap = self._GetFileMap(self.DstPath / SubDir)
 
             # 同步源目录文件
-            self._Log(f"扫描到 {len(SrcMap)} 个目录: {list(SrcMap.keys())}")
             for SubPath in SrcMap.keys():
                 if not SrcMap[SubPath]:
                     continue
-                self._Log(f"[{SubPath or '根目录'}] 处理 {len(SrcMap[SubPath])} 个文件...")
                 self._ProcessDiff(SrcMap, DstMap, SubPath)
 
             # 删除多余文件

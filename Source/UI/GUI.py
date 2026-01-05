@@ -27,7 +27,7 @@ class DirSyncApp:
         MainFrame.pack(fill=tk.BOTH, expand=True)
         MainFrame.columnconfigure(0, weight=1)
         MainFrame.columnconfigure(1, weight=0)
-        MainFrame.rowconfigure(2, weight=1)
+        MainFrame.rowconfigure(3, weight=1)
 
         # 源目录
         SrcFrame = ttk.LabelFrame(MainFrame, text="源目录", padding="5")
@@ -48,17 +48,15 @@ class DirSyncApp:
         self.SyncBtn.grid(row=0, column=1, rowspan=2, sticky="nsew", padx=(10, 0), pady=(0, 10))
 
         # 进度条
-        self.ProgressBar = ttk.Progressbar(MainFrame, variable=self.Progress, maximum=100)
-        self.ProgressBar.grid(row=2, column=0, sticky="ew", pady=(0, 10))
-
-        # 进度信息
-        InfoFrame = ttk.Frame(MainFrame)
-        InfoFrame.grid(row=2, column=1, sticky="ew", padx=(10, 0), pady=(0, 10))
-        ttk.Label(InfoFrame, textvariable=self.ProgressCount).pack(side=tk.LEFT)
-        ttk.Label(InfoFrame, textvariable=self.ProgressPct).pack(side=tk.RIGHT)
+        ProgressFrame = ttk.Frame(MainFrame)
+        ProgressFrame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 5))
+        ProgressFrame.columnconfigure(0, weight=1)
+        self.ProgressBar = ttk.Progressbar(ProgressFrame, variable=self.Progress, maximum=100)
+        self.ProgressBar.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+        ttk.Label(ProgressFrame, textvariable=self.ProgressCount).grid(row=0, column=1)
+        ttk.Label(ProgressFrame, textvariable=self.ProgressPct).grid(row=0, column=2, padx=(5, 0))
 
         # 日志
-        MainFrame.rowconfigure(3, weight=1)
         LogFrame = ttk.LabelFrame(MainFrame, text="同步日志", padding="5")
         LogFrame.grid(row=3, column=0, columnspan=2, sticky="nsew")
         Scrollbar = ttk.Scrollbar(LogFrame)
@@ -121,7 +119,6 @@ class DirSyncApp:
         self.Progress.set(0)
         self.ProgressCount.set("0/0")
         self.ProgressPct.set("0%")
-        self._Log("开始同步...")
 
         Thread = threading.Thread(target=self._DoSync, args=(Src, Dst))
         Thread.daemon = True
@@ -145,29 +142,13 @@ class DirSyncApp:
         self.Progress.set(100)
         self.ProgressPct.set("100%")
 
-        self._Log(f"\n========== 同步完成 ==========")
-        self._Log(f"添加: {len(Result.Added)} 个文件")
-        self._Log(f"修改: {len(Result.Modified)} 个文件")
-        self._Log(f"删除: {len(Result.Deleted)} 个文件")
-
-        if Result.Added:
-            self._Log("\n[添加的文件]", "added")
-            for F in Result.Added:
-                self._Log(f"  + {F}", "added")
-
-        if Result.Modified:
-            self._Log("\n[修改的文件]", "modified")
-            for F in Result.Modified:
-                self._Log(f"  ~ {F}", "modified")
-
-        if Result.Deleted:
-            self._Log("\n[删除的文件]", "deleted")
-            for F in Result.Deleted:
-                self._Log(f"  - {F}", "deleted")
+        if Result.TotalCount() == 0:
+            self._Log("\n--- 无修改 ---")
+        else:
+            self._Log(f"\n--- 完成: +{len(Result.Added)} ~{len(Result.Modified)} -{len(Result.Deleted)} ---")
 
         self.IsSyncing = False
         self.SyncBtn.config(state=tk.NORMAL)
-        messagebox.showinfo("完成", f"同步完成！\n添加: {len(Result.Added)}\n修改: {len(Result.Modified)}\n删除: {len(Result.Deleted)}")
 
     def _OnError(self, Msg: str):
         self._Log(f"\n错误: {Msg}", "deleted")
