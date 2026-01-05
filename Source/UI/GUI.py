@@ -15,42 +15,52 @@ class DirSyncApp:
         self.SrcPath = tk.StringVar()
         self.DstPath = tk.StringVar()
         self.Progress = tk.DoubleVar(value=0)
-        self.ProgressText = tk.StringVar(value="0%")
+        self.ProgressCount = tk.StringVar(value="0/0")
+        self.ProgressPct = tk.StringVar(value="0%")
         self.IsSyncing = False
 
         self._SetupUI()
 
     def _SetupUI(self):
-        # 主容器
+        # 主容器使用 grid 布局
         MainFrame = ttk.Frame(self.Root, padding="10")
         MainFrame.pack(fill=tk.BOTH, expand=True)
-
-        # 左侧：文件夹选择
-        LeftFrame = ttk.Frame(MainFrame)
-        LeftFrame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        MainFrame.columnconfigure(0, weight=1)
+        MainFrame.columnconfigure(1, weight=0)
+        MainFrame.rowconfigure(2, weight=1)
 
         # 源目录
-        SrcFrame = ttk.LabelFrame(LeftFrame, text="源目录", padding="10")
-        SrcFrame.pack(fill=tk.X, pady=(0, 10))
-        ttk.Entry(SrcFrame, textvariable=self.SrcPath, width=50).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
+        SrcFrame = ttk.LabelFrame(MainFrame, text="源目录", padding="5")
+        SrcFrame.grid(row=0, column=0, sticky="ew", pady=(0, 5))
+        ttk.Entry(SrcFrame, textvariable=self.SrcPath).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
         ttk.Button(SrcFrame, text="浏览...", command=self._SelectSrc).pack(side=tk.RIGHT)
 
         # 目标目录
-        DstFrame = ttk.LabelFrame(LeftFrame, text="目标目录", padding="10")
-        DstFrame.pack(fill=tk.X, pady=(0, 10))
-        ttk.Entry(DstFrame, textvariable=self.DstPath, width=50).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
+        DstFrame = ttk.LabelFrame(MainFrame, text="目标目录", padding="5")
+        DstFrame.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        ttk.Entry(DstFrame, textvariable=self.DstPath).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
         ttk.Button(DstFrame, text="浏览...", command=self._SelectDst).pack(side=tk.RIGHT)
 
+        # 同步按钮（跨两行）
+        Style = ttk.Style()
+        Style.configure("Big.TButton", font=("", 12, "bold"), padding=10)
+        self.SyncBtn = ttk.Button(MainFrame, text="开始同步", command=self._StartSync, style="Big.TButton")
+        self.SyncBtn.grid(row=0, column=1, rowspan=2, sticky="nsew", padx=(10, 0), pady=(0, 10))
+
         # 进度条
-        ProgressFrame = ttk.LabelFrame(LeftFrame, text="同步进度", padding="10")
-        ProgressFrame.pack(fill=tk.X, pady=(0, 10))
-        self.ProgressBar = ttk.Progressbar(ProgressFrame, variable=self.Progress, maximum=100)
-        self.ProgressBar.pack(fill=tk.X, pady=(0, 5))
-        ttk.Label(ProgressFrame, textvariable=self.ProgressText).pack()
+        self.ProgressBar = ttk.Progressbar(MainFrame, variable=self.Progress, maximum=100)
+        self.ProgressBar.grid(row=2, column=0, sticky="ew", pady=(0, 10))
+
+        # 进度信息
+        InfoFrame = ttk.Frame(MainFrame)
+        InfoFrame.grid(row=2, column=1, sticky="ew", padx=(10, 0), pady=(0, 10))
+        ttk.Label(InfoFrame, textvariable=self.ProgressCount).pack(side=tk.LEFT)
+        ttk.Label(InfoFrame, textvariable=self.ProgressPct).pack(side=tk.RIGHT)
 
         # 日志
-        LogFrame = ttk.LabelFrame(LeftFrame, text="同步日志", padding="10")
-        LogFrame.pack(fill=tk.BOTH, expand=True)
+        MainFrame.rowconfigure(3, weight=1)
+        LogFrame = ttk.LabelFrame(MainFrame, text="同步日志", padding="5")
+        LogFrame.grid(row=3, column=0, columnspan=2, sticky="nsew")
         Scrollbar = ttk.Scrollbar(LogFrame)
         Scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.LogText = tk.Text(LogFrame, height=10, yscrollcommand=Scrollbar.set, state=tk.DISABLED)
@@ -62,15 +72,6 @@ class DirSyncApp:
         self.LogText.tag_configure("modified", foreground="blue")
         self.LogText.tag_configure("deleted", foreground="red")
         self.LogText.tag_configure("info", foreground="black")
-
-        # 右侧：同步按钮
-        RightFrame = ttk.Frame(MainFrame, padding="10")
-        RightFrame.pack(side=tk.RIGHT, fill=tk.Y)
-        self.SyncBtn = ttk.Button(RightFrame, text="开始\n同步", command=self._StartSync, width=10)
-        self.SyncBtn.pack(expand=True, fill=tk.BOTH)
-        Style = ttk.Style()
-        Style.configure("Big.TButton", font=("", 14, "bold"), padding=20)
-        self.SyncBtn.configure(style="Big.TButton")
 
     def _SelectSrc(self):
         Path = filedialog.askdirectory(title="选择源目录")
@@ -97,7 +98,8 @@ class DirSyncApp:
         if Total > 0:
             Pct = (Cur / Total) * 100
             self.Progress.set(Pct)
-            self.ProgressText.set(f"{Pct:.1f}% ({Cur}/{Total})")
+            self.ProgressCount.set(f"{Cur}/{Total}")
+            self.ProgressPct.set(f"{Pct:.1f}%")
 
     def _StartSync(self):
         if self.IsSyncing:
@@ -117,7 +119,8 @@ class DirSyncApp:
         self.SyncBtn.config(state=tk.DISABLED)
         self._ClearLog()
         self.Progress.set(0)
-        self.ProgressText.set("0%")
+        self.ProgressCount.set("0/0")
+        self.ProgressPct.set("0%")
         self._Log("开始同步...")
 
         Thread = threading.Thread(target=self._DoSync, args=(Src, Dst))
@@ -140,7 +143,7 @@ class DirSyncApp:
 
     def _OnComplete(self, Result: SyncResult):
         self.Progress.set(100)
-        self.ProgressText.set("100%")
+        self.ProgressPct.set("100%")
 
         self._Log(f"\n========== 同步完成 ==========")
         self._Log(f"添加: {len(Result.Added)} 个文件")

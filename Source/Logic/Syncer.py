@@ -30,15 +30,28 @@ class DirSyncer:
         if self.OnLog:
             self.OnLog(Msg, Tag)
 
+    # Windows 保留设备名
+    RESERVED_NAMES = {'CON', 'PRN', 'AUX', 'NUL', 'COM1', 'COM2', 'COM3', 'COM4',
+                      'COM5', 'COM6', 'COM7', 'COM8', 'COM9', 'LPT1', 'LPT2',
+                      'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9'}
+
+    def _IsValidFile(self, Name: str) -> bool:
+        """检查文件名是否有效（非隐藏、非保留名）"""
+        if Name.startswith('.'):
+            return False
+        BaseName = Name.split('.')[0].upper()
+        return BaseName not in self.RESERVED_NAMES
+
     def _GetFileMap(self, DirPath: Path) -> dict:
         """遍历目录，返回相对路径到文件列表的映射"""
         Out = {}
         if not DirPath.exists():
             return Out
         for Root, Dirs, Files in os.walk(DirPath):
-            # 排除隐藏目录（以.开头）
+            # 排除隐藏目录
             Dirs[:] = [D for D in Dirs if not D.startswith('.')]
-            Files = [F for F in Files if not F.startswith('.')]
+            # 排除隐藏文件和 Windows 保留名
+            Files = [F for F in Files if self._IsValidFile(F)]
             RelPath = str(Path(Root).relative_to(DirPath))
             if RelPath == ".":
                 RelPath = ""
@@ -50,19 +63,27 @@ class DirSyncer:
         SrcFile = self.SrcPath / self.CurSubDir / RelPath
         DstFile = self.DstPath / self.CurSubDir / RelPath
         FullRelPath = str(Path(self.CurSubDir) / RelPath)
-        self._Log(f"+ {FullRelPath}", "added")
-        DstFile.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(SrcFile, DstFile)
-        self.Result.Added.append(FullRelPath)
+        try:
+            Size = SrcFile.stat().st_size / 1024 / 1024
+            self._Log(f"+ {FullRelPath} ({Size:.1f}MB)", "added")
+            DstFile.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SrcFile, DstFile)
+            self.Result.Added.append(FullRelPath)
+        except Exception as E:
+            self._Log(f"添加失败 {FullRelPath}: {E}", "deleted")
 
     def _ModifyFile(self, RelPath: str):
         """覆盖已存在文件"""
         SrcFile = self.SrcPath / self.CurSubDir / RelPath
         DstFile = self.DstPath / self.CurSubDir / RelPath
         FullRelPath = str(Path(self.CurSubDir) / RelPath)
-        self._Log(f"~ {FullRelPath}", "modified")
-        shutil.copy2(SrcFile, DstFile)
-        self.Result.Modified.append(FullRelPath)
+        try:
+            Size = SrcFile.stat().st_size / 1024 / 1024
+            self._Log(f"~ {FullRelPath} ({Size:.1f}MB)", "modified")
+            shutil.copy2(SrcFile, DstFile)
+            self.Result.Modified.append(FullRelPath)
+        except Exception as E:
+            self._Log(f"修改失败 {FullRelPath}: {E}", "deleted")
 
     def _DeleteFile(self, RelPath: str):
         """删除多余文件"""
