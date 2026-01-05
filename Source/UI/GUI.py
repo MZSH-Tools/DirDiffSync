@@ -18,6 +18,8 @@ class DirSyncApp:
         self.ProgressCount = tk.StringVar(value="0/0")
         self.ProgressPct = tk.StringVar(value="0%")
         self.IsSyncing = False
+        self.IgnoreHidden = tk.BooleanVar(value=True)
+        self.ForceReadonly = tk.BooleanVar(value=True)
 
         self._SetupUI()
 
@@ -56,9 +58,21 @@ class DirSyncApp:
         ttk.Label(ProgressFrame, textvariable=self.ProgressCount).grid(row=0, column=1)
         ttk.Label(ProgressFrame, textvariable=self.ProgressPct).grid(row=0, column=2, padx=(5, 0))
 
+        # 底部区域：选项 + 日志
+        BottomFrame = ttk.Frame(MainFrame)
+        BottomFrame.grid(row=3, column=0, columnspan=2, sticky="nsew")
+        BottomFrame.columnconfigure(1, weight=1)
+        BottomFrame.rowconfigure(0, weight=1)
+
+        # 选项
+        OptFrame = ttk.LabelFrame(BottomFrame, text="选项", padding="5")
+        OptFrame.grid(row=0, column=0, sticky="ns", padx=(0, 5))
+        ttk.Checkbutton(OptFrame, text="忽略隐藏目录", variable=self.IgnoreHidden).pack(anchor=tk.W)
+        ttk.Checkbutton(OptFrame, text="处理只读文件", variable=self.ForceReadonly).pack(anchor=tk.W)
+
         # 日志
-        LogFrame = ttk.LabelFrame(MainFrame, text="同步日志", padding="5")
-        LogFrame.grid(row=3, column=0, columnspan=2, sticky="nsew")
+        LogFrame = ttk.LabelFrame(BottomFrame, text="同步日志", padding="5")
+        LogFrame.grid(row=0, column=1, sticky="nsew")
         Scrollbar = ttk.Scrollbar(LogFrame)
         Scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.LogText = tk.Text(LogFrame, height=10, yscrollcommand=Scrollbar.set, state=tk.DISABLED)
@@ -120,11 +134,13 @@ class DirSyncApp:
         self.ProgressCount.set("0/0")
         self.ProgressPct.set("0%")
 
-        Thread = threading.Thread(target=self._DoSync, args=(Src, Dst))
+        IgnoreHidden = self.IgnoreHidden.get()
+        ForceReadonly = self.ForceReadonly.get()
+        Thread = threading.Thread(target=self._DoSync, args=(Src, Dst, IgnoreHidden, ForceReadonly))
         Thread.daemon = True
         Thread.start()
 
-    def _DoSync(self, Src: str, Dst: str):
+    def _DoSync(self, Src: str, Dst: str, IgnoreHidden: bool, ForceReadonly: bool):
         try:
             def OnProgress(Cur, Total):
                 self.Root.after(0, lambda c=Cur, t=Total: self._UpdateProgress(c, t))
@@ -132,7 +148,7 @@ class DirSyncApp:
             def OnLog(Msg, Tag):
                 self.Root.after(0, lambda m=Msg, t=Tag: self._Log(m, t))
 
-            Syncer = DirSyncer(Src, Dst, OnProgress, OnLog)
+            Syncer = DirSyncer(Src, Dst, OnProgress, OnLog, IgnoreHidden, ForceReadonly)
             Result = Syncer.Sync()
             self.Root.after(0, lambda: self._OnComplete(Result))
         except Exception as E:

@@ -1,4 +1,5 @@
 import os
+import stat
 import shutil
 import filecmp
 from pathlib import Path
@@ -17,11 +18,14 @@ class SyncResult:
 class DirSyncer:
     """目录同步器"""
 
-    def __init__(self, SrcPath: str, DstPath: str, OnProgress=None, OnLog=None):
+    def __init__(self, SrcPath: str, DstPath: str, OnProgress=None, OnLog=None,
+                 IgnoreHidden: bool = True, ForceReadonly: bool = False):
         self.SrcPath = Path(SrcPath)
         self.DstPath = Path(DstPath)
         self.OnProgress = OnProgress
         self.OnLog = OnLog
+        self.IgnoreHidden = IgnoreHidden
+        self.ForceReadonly = ForceReadonly
         self.Result = SyncResult()
         self.CurSubDir = ""
         self.CurNum = 0
@@ -37,9 +41,7 @@ class DirSyncer:
                       'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9'}
 
     def _IsValidFile(self, Name: str) -> bool:
-        """检查文件名是否有效（非隐藏、非保留名）"""
-        if Name.startswith('.'):
-            return False
+        """检查文件名是否有效（非保留名）"""
         BaseName = Name.split('.')[0].upper()
         return BaseName not in self.RESERVED_NAMES
 
@@ -50,8 +52,9 @@ class DirSyncer:
             return Out
         for Root, Dirs, Files in os.walk(DirPath):
             # 排除隐藏目录
-            Dirs[:] = [D for D in Dirs if not D.startswith('.')]
-            # 排除隐藏文件和 Windows 保留名
+            if self.IgnoreHidden:
+                Dirs[:] = [D for D in Dirs if not D.startswith('.')]
+            # 排除 Windows 保留名
             Files = [F for F in Files if self._IsValidFile(F)]
             RelPath = str(Path(Root).relative_to(DirPath))
             if RelPath == ".":
@@ -78,6 +81,8 @@ class DirSyncer:
         DstFile = self.DstPath / self.CurSubDir / RelPath
         FullRelPath = str(Path(self.CurSubDir) / RelPath)
         try:
+            if self.ForceReadonly and DstFile.exists():
+                DstFile.chmod(stat.S_IWRITE)
             self._Log(f"~ {FullRelPath}", "modified")
             shutil.copy2(SrcFile, DstFile)
             self.Result.Modified.append(FullRelPath)
@@ -89,6 +94,8 @@ class DirSyncer:
         DstFile = self.DstPath / self.CurSubDir / RelPath
         FullRelPath = str(Path(self.CurSubDir) / RelPath)
         if DstFile.exists():
+            if self.ForceReadonly:
+                DstFile.chmod(stat.S_IWRITE)
             self._Log(f"- {FullRelPath}", "deleted")
             DstFile.unlink()
             self.Result.Deleted.append(FullRelPath)
