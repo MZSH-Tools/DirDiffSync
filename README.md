@@ -1,5 +1,7 @@
 # DirDiffSync - 目录对比同步工具
 
+[See my plugins and tools in English on mzsh.me](https://mzsh.me/g/en/works/)
+
 [在 mzsh.me 查看我的更多插件与工具](https://mzsh.me/g/works/)
 
 一个简单易用的目录对比和文件同步工具。
